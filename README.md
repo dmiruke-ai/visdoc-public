@@ -20,7 +20,6 @@ No installation required. The platform is live on AWS:
 | Interactive API (Swagger UI) | https://d1gub3laivgf4x.cloudfront.net/api/docs |
 | OpenAPI Specification | https://d1gub3laivgf4x.cloudfront.net/api/openapi.json |
 | Health Check | https://d1gub3laivgf4x.cloudfront.net/api/health |
-| API Gateway (origin) | https://1ieie5ja6b.execute-api.us-east-1.amazonaws.com/ |
 
 ### Quick API Usage
 
