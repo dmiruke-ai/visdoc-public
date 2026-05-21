@@ -26,7 +26,7 @@ serverless stack.
 
 # Section 1: Bare-Metal Architecture
 
-**Live URL:** `https://<bare-metal-host>:7443/visdoc/`
+**Live URL:** `https://95.216.28.183:7443/visdoc/`
 **Host:** Hetzner VPS (single server, Docker Compose)
 **Stack:** nginx → Flask/Gunicorn → Celery workers → Redis → PostgreSQL +
 pgvector, MinIO, Ollama (local LLMs)
@@ -37,7 +37,7 @@ pgvector, MinIO, Ollama (local LLMs)
 
 ```
 ┌─────────────────────────────────────────────────────────────────────┐
-│  HOST — <redacted IPv4>  (Docker network: visual-doc-network)  │
+│  HETZNER VPS — 95.216.28.183  (Docker network: visual-doc-network)  │
 │                                                                      │
 │  ┌──────────────────────────────────────────────────────────────┐   │
 │  │  nginx  :7443 (HTTPS/TLS)                                    │   │
@@ -188,7 +188,7 @@ BROWSER
 
 ## 1.3 End-to-End Process Flow — User Uploads a PDF
 
-1. Browser sends HTTPS POST to `https://<bare-metal-host>:7443/visdoc/api/documents/upload` with the PDF as multipart form data (max 50 MB enforced by nginx).
+1. Browser sends HTTPS POST to `https://95.216.28.183:7443/visdoc/api/documents/upload` with the PDF as multipart form data (max 50 MB enforced by nginx).
 
 2. nginx terminates TLS and forwards the request to the Flask/Gunicorn process on port 5007, with a 300s proxy timeout to accommodate long uploads.
 
@@ -235,7 +235,7 @@ BROWSER
 # Section 2: AWS Architecture
 
 **Live URL:** `https://d1gub3laivgf4x.cloudfront.net/visdoc/`
-**Account:** *(AWS account ID redacted)*
+**Account:** 610751227008 — InferloopDev / us-east-1
 **Stack:** CloudFront → S3 (frontend) + API Gateway → Lambda (Flask+Mangum) →
 SQS → Lambda processor → S3 (documents) + DynamoDB, Bedrock (Nova Micro/Lite)
 **Estimated cost:** $9.53/month at 1,000 docs/month

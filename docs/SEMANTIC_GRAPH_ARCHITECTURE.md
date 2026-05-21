@@ -524,6 +524,100 @@ curl -X GET \
 
 ---
 
-**Last Updated:** 2026-04-20
+## AWS Lambda Prompt Chain (Sprint 1B — 2026-05-21)
+
+The bare-metal implementation above uses spaCy/Python for extraction.
+The AWS Lambda deployment uses a **4-stage Bedrock prompt chain** via Amazon Nova Lite,
+keeping the Lambda image slim (no spaCy, no torch).
+
+### Chain overview
+
+```
+PDF text
+  │
+  ▼
+P1 — Structure (1 call, Nova Lite)
+  in:  document text (first 3 000 chars)
+  out: root + section + subsection + paragraph nodes
+       + hierarchy / sequence / contains edges
+  S3:  results/{id}/g1_structure.json
+  │
+  ▼ (parallel per section, max 4 workers)
+P2 — Entities (ThreadPoolExecutor, ≤10 sections)
+  in:  per-section text slice (3 000 chars)
+  out: entity nodes (person/org/location/date/artifact/reference)
+       + contains edges from section → entity
+  S3:  results/{id}/g2_entities.json
+  │
+  ▼ (parallel per section, same pool)
+P3 — Concepts (ThreadPoolExecutor, ≤10 sections)
+  in:  per-section text + known entity catalog (≤30 entries)
+  out: concept nodes + contains edges + defines edges (concept → entity)
+  S3:  results/{id}/g3_concepts.json
+  │
+  ▼ (single whole-doc call)
+P4 — Cross-references (1 call, Nova Lite)
+  in:  all non-paragraph node catalog (id + label + type, ≤30 entries)
+  out: reference / related_to / association / dependency edges only
+  S3:  results/{id}/g4_xrefs.json
+  │
+  ▼
+V — Validate + merge (Python, no LLM)
+  - Pydantic schema check per node/edge
+  - Cross-stage edge refs validated against full merged node set
+  - Deduplicate nodes by (type, label.lower())
+  - Cap: 200 nodes, 400 edges
+  S3:  results/{id}/graph.json
+```
+
+### Node types
+
+| Type | Source stage | Description |
+|---|---|---|
+| `root` | P1 | Document title node |
+| `section` | P1 | Top-level section heading |
+| `subsection` | P1 | Nested heading (depth ≤ 3) |
+| `paragraph` | P1 | First 60 chars of paragraph text |
+| `entity` | P2 | Named entity (person/org/location/date/artifact/reference) |
+| `concept` | P3 | Key idea or term introduced by a section |
+
+### Edge types
+
+| Label | Source | Meaning |
+|---|---|---|
+| `hierarchy` | P1 | Parent → child structural edge |
+| `sequence` | P1 | Sibling → sibling reading order |
+| `contains` | P1/P2/P3 | Section contains paragraph or entity |
+| `defines` | P3 | Concept formally defines an entity |
+| `reference` | P4 | Node A cites / mentions node B |
+| `related_to` | P4 | A and B share a domain/topic |
+| `association` | P4 | Weaker semantic link |
+| `dependency` | P4 | A logically depends on B |
+
+### Key files
+
+| File | Role |
+|---|---|
+| `infra/lambda/handlers/graph_schema.py` | Pydantic models + `validate_and_build()` + `merge_stage_outputs()` |
+| `infra/lambda/handlers/processor.py` | `_build_graph_chain()` + per-stage helpers |
+| `infra/frontend/src/components/SemanticGraph.tsx` | elkjs renderer, fit-to-container, tooltip, node panel, type filter |
+| `infra/frontend/src/services/api.ts` | `getDocumentGraph()` method |
+
+### Feature flag
+
+`GRAPH_CHAIN_V2=on` on the `visdoc-processor` Lambda env activates the chain.
+Set `BEDROCK_GRAPH_MODEL=amazon.nova-lite-v1:0` to use Nova Lite (required for
+reliable structured JSON; Nova Micro truncates complex outputs).
+
+### Typical output (Scientific American 1880, ~495 KB PDF)
+
+- ~200 nodes: root(1) + section(1–4) + subsection(2–50) + entity(50–100) + concept(25–90)
+- ~140–260 edges across all 8 types
+- Wall-clock time: ~30–45 s (Lambda 3 008 MB, parallel P2/P3)
+- Bedrock cost: ~6 Nova Lite calls × ~1 500 output tokens ≈ $0.004/document
+
+---
+
+**Last Updated:** 2026-05-21
 **Maintained By:** VisDoc Team
 **Status:** Production Ready
